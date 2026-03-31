@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>inference</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f9f9f7; display: flex; justify-content: center; padding: 2rem; }
+    #root { width: 100%; max-width: 680px; }
+    .messages { display: flex; flex-direction: column; gap: 12px; margin-bottom: 1rem; min-height: 300px; }
+    .message { padding: 10px 14px; border-radius: 10px; max-width: 85%; line-height: 1.6; font-size: 15px; }
+    .user { background: #534AB7; color: white; align-self: flex-end; }
+    .assistant { background: white; border: 0.5px solid #e0e0de; align-self: flex-start; }
+    .input-row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px 14px; border: 0.5px solid #d0d0ce; border-radius: 8px; font-size: 15px; outline: none; }
+    input:focus { border-color: #534AB7; }
+    button { padding: 10px 20px; background: #534AB7; color: white; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .cursor { display: inline-block; width: 2px; height: 1em; background: #534AB7; margin-left: 2px; animation: blink 1s infinite; vertical-align: text-bottom; }
+    @keyframes blink { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect } = React
+
+function App() {
+  const [messages, setMessages] = useState([])
+  const [input, setInput]       = useState('')
+  const [streaming, setStreaming] = useState(false)
+  const bottomRef = useRef(null)
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  async function send() {
+    if (!input.trim() || streaming) return
+
+    const userMessage = { role: 'user', content: input }
+    const nextMessages = [...messages, userMessage]
+
+    setMessages([...nextMessages, { role: 'assistant', content: '' }])
+    setInput('')
+    setStreaming(true)
+
+    const response = await fetch('http://localhost:3001/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: nextMessages })
+    })
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      const chunk = decoder.decode(value)
+      const lines = chunk.split('\n').filter(l => l.startsWith('data: '))
+
+      for (const line of lines) {
+        const data = line.slice(6)
+        if (data === '[DONE]') { setStreaming(false); break }
+
+        try {
+          const parsed = JSON.parse(data)
+          const text = parsed.text
+          if (!text) continue
+          setMessages(prev => {
+            const updated = [...prev]
+            updated[updated.length - 1] = {
+              role: 'assistant',
+              content: updated[updated.length - 1].content + text
+            }
+            return updated
+          })
+        } catch {}
+      }
+    }
+    setStreaming(false)
+  }
+
+  return (
+    <div>
+      <h2 style={{ marginBottom: '1.5rem', fontWeight: 500 }}>inference</h2>
+      <div className="messages">
+        {messages.map((m, i) => (
+          <div key={i} className={`message ${m.role}`}>
+            {m.content}
+            {m.role === 'assistant' && streaming && i === messages.length - 1 && (
+              <span className="cursor" />
+            )}
+          </div>
+        ))}
+        <div ref={bottomRef} />
+      </div>
+      <div className="input-row">
+        <input
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && send()}
+          placeholder="Ask anything..."
+          disabled={streaming}
+        />
+        <button onClick={send} disabled={streaming}>
+          {streaming ? '...' : 'Send'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+</script>
+</body>
+</html>
