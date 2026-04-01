@@ -10,7 +10,7 @@ Built with the Anthropic and OpenAI APIs in Node.js.
 
 **Requirements:** Node 18+, an Anthropic API key, an OpenAI API key.
 ```bash
-git clone https://github.com/YOUR_USERNAME/inference.git
+git clone https://github.com/jhuntermontell/inference.git
 cd inference
 npm install
 ```
