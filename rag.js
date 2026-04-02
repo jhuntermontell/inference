@@ -69,16 +69,14 @@ async function answer(query, index) {
     .map((c, i) => `[${i + 1}] ${c.text}`)
     .join('\n\n')
 
-  const response = await anthropic.messages.create({
-    model: 'claude-haiku-4-5-20251001',
-    max_tokens: 512,
+  const response = await tracedCall({    
+    name: 'rag-answer',
+    model: 'claude-haiku-4-5-20251001',    
     system: `You are a piano teaching assistant. Answer the question using ONLY 
-the context provided. If the answer is not in the context, say so. 
-Be concise and cite which section your answer comes from.`,
-    messages: [{
-      role: 'user',
-      content: `Context:\n${context}\n\nQuestion: ${query}`
-    }]
+  the context provided. If the answer is not in the context, say so. 
+  Be concise and cite which section your answer comes from.`,
+    messages: [{ role: 'user', content: `Context:\n${context}\n\nQuestion: ${query}` }],
+    maxTokens: 512
   })
 
   console.log(`\nQuestion: ${query}`)
